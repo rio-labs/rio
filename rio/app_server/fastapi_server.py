@@ -841,6 +841,13 @@ Sitemap: {base_url / "rio/sitemap.xml"}
             )
             return fastapi.responses.Response(status_code=404)
 
+        # A path inside the assets directory isn't necessarily a file. It could
+        # be a folder, or contain characters the operating system rejects.
+        # Trying to serve those would crash, so answer as if nothing is there.
+        if not asset_file_path.is_file():
+            return fastapi.responses.Response(status_code=404)
+
+        # Serve the file
         return byte_serving.range_requests_response(
             request,
             data=asset_file_path,
