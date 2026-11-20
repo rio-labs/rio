@@ -35,7 +35,7 @@ def _securely_hash_bytes_changes_between_runs(
     return hasher.digest()
 
 
-_ASSETS: dict[tuple[bytes | str | Path | URL, str | None], Asset] = {}
+_ASSETS: dict[tuple[bytes | str | Path | URL, str | None, bool], Asset] = {}
 
 CACHE_DIR = platformdirs.user_cache_path(
     appname="rio", appauthor="rio-labs", ensure_exists=True
@@ -238,12 +238,30 @@ class HostedAsset(Asset):
         # multiple times only one instance is actually stored. Furthermore, this
         # allows the client to cache the asset efficiently, since the URL is
         # always the same.
+        #
+        # The same data can also be served in different ways, such as with a
+        # different declared type, or without the sandbox. Those are separate
+        # assets, and the server hosts only one asset per id, so the way the
+        # asset is served is part of the id as well. Otherwise, whichever asset
+        # was hosted last would decide the headers for all of them.
         try:
             return self._secret_id
         except AttributeError:
             pass
 
-        self._secret_id = self._get_secret_id()
+        # Identify the data itself
+        data_id = self._get_secret_id()
+
+        # Identify how the data is served. The data's own id has a fixed length,
+        # so putting it first keeps two different combinations from ever
+        # producing the same text.
+        serving_details = f"{data_id}\n{self.media_type}\n{self.is_sandboxed}"
+        serving_id = hashlib.sha256(serving_details.encode()).hexdigest()
+
+        # Combine both. The data's own id goes first, so it's still possible to
+        # tell what kind of asset an id belongs to.
+        self._secret_id = f"{data_id}-{serving_id[:16]}"
+
         return self._secret_id
 
     @abc.abstractmethod

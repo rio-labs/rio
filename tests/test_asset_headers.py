@@ -260,6 +260,55 @@ def test_sandboxing_is_part_of_the_asset_identity() -> None:
     assert not unsandboxed.is_sandboxed
 
 
+def test_same_data_served_differently_gets_separate_urls(
+    client: fastapi.testclient.TestClient,
+) -> None:
+    """
+    Checks that the same data served in different ways doesn't share a URL.
+
+    One piece of data can be hosted as several assets, such as once as a video
+    and once without a declared type, or once with the sandbox and once without.
+    The server keeps one asset per URL, so if these shared a URL, whichever was
+    hosted last would decide the headers for all of them. Each one must instead
+    have its own URL, and be served with its own headers.
+    """
+    # Host the same bytes in three different ways, keeping all of them alive
+    # until the requests are done
+    data = b"the same bytes"
+    as_video = assets.Asset.new(data, media_type="video/mp4")
+    untyped = assets.Asset.new(data)
+    as_pdf = assets.Asset.new(
+        data,
+        media_type="application/pdf",
+        is_sandboxed=False,
+    )
+
+    assert isinstance(as_video, assets.HostedAsset)
+    assert isinstance(untyped, assets.HostedAsset)
+    assert isinstance(as_pdf, assets.HostedAsset)
+
+    urls = [_host(client, asset) for asset in (as_video, untyped, as_pdf)]
+
+    # Make sure each got a URL of its own
+    assert len(set(urls)) == 3
+
+    # Make sure each is served the way it was created, regardless of the order
+    # they were hosted in
+    video_response = client.get(urls[0])
+    assert video_response.headers["content-type"] == "video/mp4"
+    assert video_response.headers["content-security-policy"] == "sandbox"
+
+    untyped_response = client.get(urls[1])
+    assert (
+        untyped_response.headers["content-type"] == "application/octet-stream"
+    )
+    assert untyped_response.headers["content-security-policy"] == "sandbox"
+
+    pdf_response = client.get(urls[2])
+    assert pdf_response.headers["content-type"] == "application/pdf"
+    assert "content-security-policy" not in pdf_response.headers
+
+
 @pytest.mark.parametrize("route", DIRECTORY_ROUTES)
 @pytest.mark.parametrize("file_name, media_type", DIRECTORY_FILES.items())
 def test_directory_files_are_typed_but_not_sandboxed(
