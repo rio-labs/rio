@@ -130,9 +130,12 @@ class PdfViewer(FundamentalComponent):
         pdf = self.pdf
 
         if getattr(self, "_pdf_for_cached_asset", None) != pdf:
+            # Leave the PDF unsandboxed. Chrome's and Safari's built-in PDF
+            # viewers refuse to display sandboxed files.
             self._cached_pdf_asset = assets.Asset.new(
                 pdf,
                 media_type="application/pdf",
+                is_sandboxed=False,
             )
             self._pdf_for_cached_asset = pdf
 

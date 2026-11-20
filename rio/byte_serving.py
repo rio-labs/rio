@@ -24,6 +24,7 @@ def range_requests_response(
     data: bytes | bytearray | Path,
     *,
     media_type: str | None = None,
+    is_sandboxed: bool = False,
 ) -> fastapi.responses.Response:
     """
     Returns a fastapi response which serves the given file, supporting Range
@@ -65,8 +66,23 @@ def range_requests_response(
         except (IndexError, KeyError):
             media_type = mimetypes.guess_type(data, strict=False)[0]
 
-    if media_type is not None:
-        headers["content-type"] = media_type
+    # Declare the file's type. When it isn't known, call it generic binary data
+    # rather than leaving the type out. Without a type, browsers guess one from
+    # the content, and content that looks like a web page gets run as one.
+    # Generic binary data is downloaded instead when opened directly, but still
+    # works as an image, video or font.
+    if media_type is None:
+        media_type = "application/octet-stream"
+
+    headers["content-type"] = media_type
+
+    # Forbid browsers from guessing a different type than the declared one.
+    # Browsers that guess can mistake a file for a web page and run it.
+    headers["x-content-type-options"] = "nosniff"
+
+    # Lock down the file if it's to be sandboxed
+    if is_sandboxed:
+        headers["content-security-policy"] = "sandbox"
 
     # Was a specific range requested?
     range_header = request.headers.get("range")

@@ -4,6 +4,7 @@ import abc
 import hashlib
 import io
 import os
+import re
 from pathlib import Path
 
 import platformdirs
@@ -59,9 +60,21 @@ class Asset(SelfSerializing):
     and serialize itself as a URL.
     """
 
-    def __init__(self, media_type: str | None = None):
+    def __init__(
+        self,
+        media_type: str | None = None,
+        *,
+        is_sandboxed: bool = True,
+    ) -> None:
         # The MIME type of the asset
         self.media_type = media_type
+
+        # Whether browsers are kept from running the asset as a web page of the
+        # app's site, should someone open its URL directly. Assets may contain
+        # files the app's users uploaded, so this is on unless an asset needs it
+        # off. Browsers' built-in PDF viewers refuse to work under the sandbox,
+        # so PDFs meant to be displayed turn it off.
+        self.is_sandboxed = is_sandboxed
 
     @t.overload
     @staticmethod
@@ -72,6 +85,7 @@ class Asset(SelfSerializing):
         allow_str: bool = False,
         rehost: bool = False,
         cache_locally: bool = False,
+        is_sandboxed: bool = True,
     ) -> HostedAsset: ...
 
     @t.overload
@@ -83,6 +97,7 @@ class Asset(SelfSerializing):
         allow_str: bool = False,
         rehost: t.Literal[True],
         cache_locally: bool = False,
+        is_sandboxed: bool = True,
     ) -> HostedAsset: ...
 
     @t.overload
@@ -94,6 +109,7 @@ class Asset(SelfSerializing):
         allow_str: bool = False,
         rehost: bool = False,
         cache_locally: bool = False,
+        is_sandboxed: bool = True,
     ) -> Asset: ...
 
     @staticmethod
@@ -104,24 +120,36 @@ class Asset(SelfSerializing):
         allow_str: bool = False,
         rehost: bool = False,
         cache_locally: bool = False,
+        is_sandboxed: bool = True,
     ) -> Asset:
-        key = (data, media_type)
+        # Reuse the existing asset for this input. Whether it's sandboxed is
+        # part of the key, so that an asset which turned the sandbox off is
+        # never handed to code that expects it on.
+        key = (data, media_type, is_sandboxed)
         try:
             return _ASSETS[key]
         except KeyError:
             pass
 
         if isinstance(data, Path):
-            asset = PathAsset(data, media_type)
+            asset = PathAsset(data, media_type, is_sandboxed=is_sandboxed)
         elif isinstance(data, URL):
             if rehost:
                 asset = RehostedUrlAsset(
-                    data, media_type, cache_locally=cache_locally
+                    data,
+                    media_type,
+                    cache_locally=cache_locally,
+                    is_sandboxed=is_sandboxed,
                 )
             else:
-                asset = UrlAsset(data, media_type, cache_locally=cache_locally)
+                asset = UrlAsset(
+                    data,
+                    media_type,
+                    cache_locally=cache_locally,
+                    is_sandboxed=is_sandboxed,
+                )
         elif isinstance(data, (bytes, bytearray)):
-            asset = BytesAsset(data, media_type)
+            asset = BytesAsset(data, media_type, is_sandboxed=is_sandboxed)
         elif isinstance(data, str):
             if not allow_str:
                 raise TypeError(
@@ -129,7 +157,7 @@ class Asset(SelfSerializing):
                     f" meant to pass a `pathlib.Path` or `rio.URL`?"
                 )
 
-            asset = StringAsset(data, media_type)
+            asset = StringAsset(data, media_type, is_sandboxed=is_sandboxed)
         else:
             raise TypeError(f"Cannot create asset from input {data!r}")
 
@@ -237,8 +265,10 @@ class BytesAsset(HostedAsset):
         self,
         data: bytes | bytearray,
         media_type: str | None = None,
+        *,
+        is_sandboxed: bool = True,
     ):
-        super().__init__(media_type)
+        super().__init__(media_type, is_sandboxed=is_sandboxed)
 
         self.data = data
 
@@ -268,8 +298,10 @@ class StringAsset(HostedAsset):
         self,
         data: str,
         media_type: str | None = None,
+        *,
+        is_sandboxed: bool = True,
     ):
-        super().__init__(media_type)
+        super().__init__(media_type, is_sandboxed=is_sandboxed)
 
         self.data = data
 
@@ -304,8 +336,10 @@ class PathAsset(HostedAsset):
         self,
         path: os.PathLike | str,
         media_type: str | None = None,
+        *,
+        is_sandboxed: bool = True,
     ):
-        super().__init__(media_type)
+        super().__init__(media_type, is_sandboxed=is_sandboxed)
 
         # Note: The path doesn't have to point to an existing file. Files can be
         # created and deleted at any time, so we have to handle that situation
@@ -343,8 +377,9 @@ class UrlAsset(Asset):
         media_type: str | None = None,
         *,
         cache_locally: bool = False,
+        is_sandboxed: bool = True,
     ):
-        super().__init__(media_type)
+        super().__init__(media_type, is_sandboxed=is_sandboxed)
 
         self._url = url
         self._cache_locally = cache_locally
@@ -423,13 +458,45 @@ class RehostedUrlAsset(HostedAsset, UrlAsset):
         return "u-" + _securely_hash_bytes_changes_between_runs(bytes_url).hex()
 
 
+# The pattern that recognizes the start of an SVG document.
+_SVG_START = re.compile(
+    rb"""
+    (?:\xef\xbb\xbf)?           # Byte order mark
+    (?:
+        \s                      # Whitespace
+        | <\?.*?\?>             # XML declaration or processing instruction
+        | <!--.*?-->            # Comment
+        | <!DOCTYPE[^>\[]*      # Document type declaration...
+          (?:\[.*?\])?          # ...with optional inline definitions...
+          \s*>                  # ...and its end
+    )*
+    <svg[\s>/]                  # The SVG tag itself
+    """,
+    re.VERBOSE | re.DOTALL,
+)
+
+
 def detect_important_image_types(image: ImageLike) -> str | None:
+    """
+    Returns the MIME type of an image if browsers can't display it without one.
+
+    Most image formats are recognized by browsers from their content, so the
+    type doesn't need to be declared. SVGs are the exception, and won't display
+    unless they are labelled as such. This function recognizes SVGs, either by
+    the file's extension or by how its content starts. Returns `None` for any
+    other image.
+    """
+    # Recognize SVG files by their extension
     if isinstance(image, Path):
         if image.suffix == ".svg":
             return "image/svg+xml"
 
+    # Recognize SVG content by its start. Searching the whole content instead
+    # would be slow for large images, and would mislabel other images that
+    # merely mention an SVG tag somewhere, such as in their metadata.
     if isinstance(image, bytes):
-        if b"<svg" in image:
+        if _SVG_START.match(image):
             return "image/svg+xml"
 
+    # Any other image is displayed correctly without a declared type
     return None

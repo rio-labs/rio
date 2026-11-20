@@ -790,12 +790,14 @@ Sitemap: {base_url / "rio/sitemap.xml"}
                 request,
                 asset.data,
                 media_type=asset.media_type,
+                is_sandboxed=asset.is_sandboxed,
             )
         elif isinstance(asset, assets.PathAsset):
             return byte_serving.range_requests_response(
                 request,
                 asset.path,
                 media_type=asset.media_type,
+                is_sandboxed=asset.is_sandboxed,
             )
         elif isinstance(asset, assets.RehostedUrlAsset):
             file_path = asset.local_cache_path
@@ -805,6 +807,7 @@ Sitemap: {base_url / "rio/sitemap.xml"}
                     request,
                     file_path,
                     media_type=asset.media_type,
+                    is_sandboxed=asset.is_sandboxed,
                 )
 
             data = await asset.fetch_as_bytes()
@@ -812,6 +815,7 @@ Sitemap: {base_url / "rio/sitemap.xml"}
                 request,
                 data,
                 media_type=asset.media_type,
+                is_sandboxed=asset.is_sandboxed,
             )
         else:
             raise NotImplementedError(f"Unexpected asset type: {type(asset)}")
