@@ -20,6 +20,7 @@ import fastapi.testclient
 import pytest
 
 import rio
+import rio.testing
 from rio.app_server import fastapi_server
 
 # Routes that serve files out of a directory on disk. All of them share the
@@ -303,3 +304,117 @@ async def test_allows_paths_that_stay_inside(
     from leaving the directory, not from merely containing dots.
     """
     assert await _serve_directly(client, asset_id) == 200
+
+
+@pytest.fixture(autouse=True)
+def _report_asset_paths_as_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Lets test sessions create URLs for files in the assets directory.
+
+    The server behind test sessions doesn't serve any files, so it can't build
+    URLs for them either. Answering with the file's path inside the assets
+    directory instead shows exactly which file a session asked for.
+    """
+    monkeypatch.setattr(
+        rio.app_server.TestingServer,
+        "external_url_for_user_asset",
+        lambda self, relative_asset_path: rio.URL(
+            relative_asset_path.as_posix()
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "asset_id",
+    [
+        "../secret.txt",
+        "nested/../../secret.txt",
+        "../assets-private/secret.txt",
+    ],
+)
+async def test_asset_urls_reject_paths_outside(
+    client: fastapi.testclient.TestClient,
+    tmp_path: Path,
+    asset_id: str,
+) -> None:
+    """
+    Checks that no URL is handed out for a file outside the assets directory.
+
+    A session only creates URLs for files in the app's assets directory. Paths
+    that start inside it but climb back out with `..` segments point at
+    secrets that exist on disk, so the only reason to refuse them is that they
+    leave the directory.
+    """
+    app = rio.App(build=rio.Spacer, assets_dir=tmp_path / "assets")
+
+    async with rio.testing.DummyClient(app) as test_client:
+        with pytest.raises(ValueError):
+            test_client.session.url_for_asset(tmp_path / "assets" / asset_id)
+
+
+@pytest.mark.parametrize(
+    "asset_id",
+    [
+        "public.txt",
+        "./public.txt",
+        "nested/../public.txt",
+    ],
+)
+async def test_asset_urls_allow_paths_that_stay_inside(
+    client: fastapi.testclient.TestClient,
+    tmp_path: Path,
+    asset_id: str,
+) -> None:
+    """
+    Checks that harmless `.` and `..` segments still produce a working URL.
+
+    A path may wander around and still end up inside the assets directory.
+    Such paths must lead to the file, so that the rejections above are known to
+    come from leaving the directory, not from merely containing dots.
+    """
+    app = rio.App(build=rio.Spacer, assets_dir=tmp_path / "assets")
+
+    async with rio.testing.DummyClient(app) as test_client:
+        url = test_client.session.url_for_asset(tmp_path / "assets" / asset_id)
+
+    assert url == rio.URL("public.txt")
+
+
+async def test_asset_urls_accept_relative_paths(
+    client: fastapi.testclient.TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Checks that a path relative to the working directory produces a URL.
+
+    The assets directory is always stored as an absolute path, so a relative
+    path to a file inside it must be completed before the two are compared.
+    """
+    monkeypatch.chdir(tmp_path)
+    app = rio.App(build=rio.Spacer, assets_dir=tmp_path / "assets")
+
+    async with rio.testing.DummyClient(app) as test_client:
+        url = test_client.session.url_for_asset(Path("assets/public.txt"))
+
+    assert url == rio.URL("public.txt")
+
+
+async def test_asset_urls_reject_missing_files(
+    client: fastapi.testclient.TestClient,
+    tmp_path: Path,
+) -> None:
+    """
+    Checks that no URL is handed out for a file that doesn't exist.
+
+    A URL for a missing file would only fail once a browser requests it, far
+    away from the mistake that caused it. Refusing it right away points at the
+    real problem, such as a typo in the file name.
+    """
+    app = rio.App(build=rio.Spacer, assets_dir=tmp_path / "assets")
+
+    async with rio.testing.DummyClient(app) as test_client:
+        with pytest.raises(FileNotFoundError):
+            test_client.session.url_for_asset(
+                tmp_path / "assets" / "missing.txt"
+            )

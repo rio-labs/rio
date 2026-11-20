@@ -6,6 +6,7 @@ import copy
 import inspect
 import json
 import logging
+import os
 import pathlib
 import random
 import shutil
@@ -968,13 +969,29 @@ window.resizeTo(screen.availWidth, screen.availHeight);
         `ValueError`: If the given path isn't located inside the asset
             directory.
         """
+        # Collapse any `..` segments before comparing the paths. Without that,
+        # the comparison only looks at the text, and a path such as
+        # `assets/../secret.txt` would count as being inside the assets
+        # directory. (`Path.resolve()` would also follow symlinks, which would
+        # break symlinks inside the assets directory that intentionally point
+        # elsewhere.)
+        asset_dir = pathlib.Path(os.path.abspath(self.app.assets_dir))
+        asset = pathlib.Path(os.path.abspath(asset))
+
+        # Make sure the file is inside the assets directory
         try:
-            relative_asset_path = asset.relative_to(self.app.assets_dir)
+            relative_asset_path = asset.relative_to(asset_dir)
         except ValueError:
             raise ValueError(
                 f"{asset!r} is located outside of the assets_dir {self.app.assets_dir!r}"
             ) from None
 
+        # Fail right away if the file is missing, rather than handing out a
+        # URL that only fails once the browser requests it
+        if not asset.is_file():
+            raise FileNotFoundError(f"There is no file at {asset}")
+
+        # Build the URL
         return self._app_server.external_url_for_user_asset(relative_asset_path)
 
     def create_task(
