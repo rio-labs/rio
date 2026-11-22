@@ -1079,6 +1079,12 @@ window.resizeTo(screen.availWidth, screen.availHeight);
         browser's back button. If `False`, a new history entry is created,
         allowing the user to go back to the previous page.
 
+        Note: Navigating to a URL that would run code rather than lead
+            somewhere, such as a `javascript:` URL, does nothing, and Rio logs a
+            warning instead. If a page guard redirects to such a URL, navigation
+            fails with a `NavigationFailed` error, the same as when a guard
+            crashes.
+
         ## Parameters
 
         `target_url`: The URL of the page to navigate to.
@@ -1089,6 +1095,16 @@ window.resizeTo(screen.availWidth, screen.availHeight);
         """
         # Determine the full page to navigate to
         target_url_absolute = self._make_url_absolute(target_url)
+
+        # Refuse unsafe URLs, which would run code instead of navigating. Warn
+        # about it, so the developer can see why nothing happened.
+        if not utils.is_safe_url(target_url_absolute):
+            logging.warning(
+                f"Refusing to navigate to the unsafe URL `{target_url_absolute}`."
+                f" URLs such as `javascript:` URLs run code inside the app, which"
+                f" could be used to attack its users."
+            )
+            return
 
         # Is any guard opposed to this page?
         active_page_instances_and_path_arguments, active_page_url = (

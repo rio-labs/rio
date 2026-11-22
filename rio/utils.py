@@ -375,6 +375,30 @@ class FileInfo:
         raise ValueError("Invalid type. Expected 'r' or 'rb'.")
 
 
+def is_safe_url(url: str | URL) -> bool:
+    """
+    Checks whether the given URL is safe to open.
+
+    A URL is safe if opening it leads somewhere, such as to a page or a file.
+    Some URLs instead run code inside the page that opened them, with all of
+    that page's access, such as `javascript:` URLs. If such a URL comes from a
+    user, opening it hands that user control over whoever opened it, so it is
+    unsafe. Browsers are lenient when reading URLs, so this function reads the
+    URL the same way they do, and recognizes unsafe URLs even when they're
+    disguised, such as with odd capitalization.
+    """
+    # Clean up the URL the way browsers do before reading it. They ignore spaces
+    # and control characters at both ends, and tabs and line breaks anywhere in
+    # the URL.
+    text = str(url).strip("".join(chr(code) for code in range(0x21)))
+
+    for character in "\t\n\r":
+        text = text.replace(character, "")
+
+    # Check the scheme. Browsers ignore its case.
+    return not text.lower().startswith("javascript:")
+
+
 def url_relative_to_base(base: URL, other: URL) -> URL:
     """
     Returns `other` as a relative URL to `base`. Raises a `ValueError` if

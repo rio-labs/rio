@@ -679,6 +679,16 @@ def check_page_guards(
 
         # A guard wants to redirect to a different page
         redirect = apply_redirect(sess, target_url_absolute, redirect)
+
+        # Refuse unsafe redirects, which would run code instead of navigating.
+        # Guards often redirect to a URL taken from the request, such as the
+        # page to return to after logging in, so the URL may well come from an
+        # attacker.
+        if not utils.is_safe_url(redirect):
+            message = f"Rejecting navigation to `{initial_target_url}` because a page guard redirected to the unsafe URL `{redirect}`. URLs such as `javascript:` URLs run code inside the app, which could be used to attack its users."
+            logging.warning(message)
+            raise NavigationFailed(message)
+
         assert redirect.is_absolute(), redirect
 
         # Detect infinite loops and break them

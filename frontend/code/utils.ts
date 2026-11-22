@@ -405,6 +405,12 @@ export function hijackLinkElement(linkElement: HTMLAnchorElement) {
     linkElement.addEventListener(
         "click",
         (event: MouseEvent) => {
+            // A link without an address leads nowhere, so leave the click
+            // alone, just like the browser would
+            if (!linkElement.hasAttribute("href")) {
+                return;
+            }
+
             let openInNewTab: boolean;
 
             if (event.button === 0) {

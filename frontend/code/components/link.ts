@@ -10,7 +10,7 @@ export type LinkState = ComponentState & {
     child_component: ComponentId | null;
     icon: string | null;
     open_in_new_tab: boolean;
-    targetUrl: string;
+    targetUrl: string | null;
     accessibility_relationship: string | null;
 };
 
@@ -79,8 +79,11 @@ export class LinkComponent extends ComponentBase<LinkState> {
             element.classList.remove("rio-text-link");
         }
 
-        // Target URL?
-        if (deltaState.targetUrl !== undefined) {
+        // Target URL? A link without a target has no address at all, since even
+        // an empty address would lead to the current page.
+        if (deltaState.targetUrl === null) {
+            element.removeAttribute("href");
+        } else if (deltaState.targetUrl !== undefined) {
             element.href = deltaState.targetUrl;
         }
 

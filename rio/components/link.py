@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import logging
 import typing as t
 
 from uniserde import JsonDoc
 
 import rio
 
-from .. import icon_registry
+from .. import icon_registry, utils
 from .component import AccessibilityRole, Key
 from .fundamental_component import FundamentalComponent
 
@@ -37,6 +38,11 @@ class Link(FundamentalComponent):
 
     `Link`s display a short text, or an arbitrary component, and navigate to a
     page or URL when clicked.
+
+    Note: A link to a URL that would run code rather than lead somewhere, such
+        as a `javascript:` URL, does nothing when clicked, and Rio logs a
+        warning instead. Such URLs often come from text the app's users entered,
+        and opening one would hand control of the app to whoever wrote it.
 
 
     ## Attributes
@@ -171,6 +177,18 @@ class Link(FundamentalComponent):
     def _custom_serialize_(self) -> JsonDoc:
         # Get the full URL to navigate to
         target_url_absolute = self.session._make_url_absolute(self.target_url)
+
+        # Refuse unsafe URLs, which would run code when clicked
+        if not utils.is_safe_url(target_url_absolute):
+            logging.warning(
+                f"A link to the unsafe URL `{self.target_url}` will do nothing"
+                f" when clicked. URLs such as `javascript:` URLs run code inside"
+                f" the app, which could be used to attack its users, so Rio"
+                f" refuses to open them."
+            )
+            return {
+                "targetUrl": None,
+            }
 
         # Serialize everything
         return {
