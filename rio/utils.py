@@ -130,22 +130,35 @@ def i_know_what_im_doing(thing: t.Callable):
     return thing
 
 
-def secure_string_hash(*values: str, hash_length: int = 32) -> str:
+def secure_hash(*values: str | bytes | bytearray, hash_length: int = 32) -> str:
     """
     Returns a reproducible, secure hash for the given values.
 
-    The order of values matters. In addition to the given values a global seed
-    is added. This seed is generated once when the module is loaded, meaning the
-    result is not suitable to be persisted across sessions.
+    This function hashes the values together with a secret that is generated
+    randomly when the program starts. Within one run the same values always
+    produce the same hash, but without knowing the secret nobody can compute the
+    hash from the values, even if the values themselves are known. The order of
+    the values matters. Because the secret changes on every start, the result is
+    not suitable to be persisted.
     """
 
+    # Mix in the secret as the hash's key
     hasher = hashlib.blake2b(
-        _SECURE_HASH_SEED,
+        key=_SECURE_HASH_SEED,
         digest_size=hash_length,
     )
 
+    # Hash the values. Each one is preceded by its length, so that the point
+    # where one value ends and the next begins is part of the hash. Otherwise
+    # "ab" followed by "c" would hash the same as "a" followed by "bc".
     for value in values:
-        hasher.update(value.encode("utf-8"))
+        # Make sure the value is in bytes
+        if isinstance(value, str):
+            value = value.encode("utf-8")
+
+        # Hash the length along with the value
+        hasher.update(len(value).to_bytes(8, "big"))
+        hasher.update(value)
 
     return hasher.hexdigest()
 

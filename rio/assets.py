@@ -15,25 +15,9 @@ from yarl import URL
 import rio
 import rio.arequests as arequests
 
+from . import utils
 from .self_serializing import SelfSerializing
 from .utils import ImageLike
-
-
-def _securely_hash_bytes_changes_between_runs(
-    data: bytes | bytearray,
-) -> bytes:
-    """
-    Returns an undefined, cryptographically secure hash of the given bytes.
-
-    The hash *may* change between runs of the program, but should generally be
-    quite stable. (Since this is used to generate asset URLs, it's beneficial to
-    produce the same URL every time so that browsers can cache the assets.)
-    """
-
-    hasher = hashlib.sha256()
-    hasher.update(data)
-    return hasher.digest()
-
 
 _ASSETS: dict[tuple[bytes | str | Path | URL, str | None, bool], Asset] = {}
 
@@ -244,28 +228,43 @@ class HostedAsset(Asset):
         # assets, and the server hosts only one asset per id, so the way the
         # asset is served is part of the id as well. Otherwise, whichever asset
         # was hosted last would decide the headers for all of them.
+        #
+        # Anyone who has the id can download the asset, so the id must not be
+        # computable from outside. An asset may be identified by something
+        # others can guess, such as a file's path, so the id is a secure hash
+        # that mixes in a secret only this process knows.
         try:
             return self._secret_id
         except AttributeError:
             pass
 
-        # Identify the data itself
-        data_id = self._get_secret_id()
+        # Hash everything that sets this asset apart
+        hash_ = utils.secure_hash(
+            self._id_prefix,
+            self._get_identity(),
+            "" if self.media_type is None else self.media_type,
+            str(self.is_sandboxed),
+        )
 
-        # Identify how the data is served. The data's own id has a fixed length,
-        # so putting it first keeps two different combinations from ever
-        # producing the same text.
-        serving_details = f"{data_id}\n{self.media_type}\n{self.is_sandboxed}"
-        serving_id = hashlib.sha256(serving_details.encode()).hexdigest()
-
-        # Combine both. The data's own id goes first, so it's still possible to
-        # tell what kind of asset an id belongs to.
-        self._secret_id = f"{data_id}-{serving_id[:16]}"
+        # Put the kind of asset in front, so it's possible to tell at a glance
+        # what kind of asset an id belongs to
+        self._secret_id = f"{self._id_prefix}-{hash_}"
 
         return self._secret_id
 
+    # A short tag for the kind of asset, shown at the start of its id
+    _id_prefix: t.ClassVar[str]
+
     @abc.abstractmethod
-    def _get_secret_id(self) -> str:
+    def _get_identity(self) -> str | bytes | bytearray:
+        """
+        Returns what distinguishes this asset from others of its kind.
+
+        This method returns the value that identifies the asset's data, such as
+        the data itself or the path it's read from. Two assets of the same kind
+        with the same identity hold the same data. How the data is served is not
+        part of the identity.
+        """
         raise NotImplementedError
 
     def __hash__(self) -> int:
@@ -296,10 +295,12 @@ class BytesAsset(HostedAsset):
     async def fetch_as_text(self) -> str:
         return self.data.decode("utf-8")
 
-    def _get_secret_id(self) -> str:
+    _id_prefix = "b"
+
+    def _get_identity(self) -> bytes | bytearray:
         # TODO: Consider only hashing part of the data + media type + size
         # rather than processing everything
-        return "b-" + _securely_hash_bytes_changes_between_runs(self.data).hex()
+        return self.data
 
     def __repr__(self) -> str:
         max_bytes = 50
@@ -329,15 +330,12 @@ class StringAsset(HostedAsset):
     async def fetch_as_text(self) -> str:
         return self.data
 
-    def _get_secret_id(self) -> str:
+    _id_prefix = "s"
+
+    def _get_identity(self) -> str:
         # TODO: Consider only hashing part of the data + media type + size
         # rather than processing everything
-        return (
-            "s-"
-            + _securely_hash_bytes_changes_between_runs(
-                self.data.encode()
-            ).hex()
-        )
+        return self.data
 
     def __repr__(self) -> str:
         max_chars = 50
@@ -376,13 +374,10 @@ class PathAsset(HostedAsset):
         except (IOError, UnicodeDecodeError):
             raise ValueError(f"Could not load asset from {self.path} as text")
 
-    def _get_secret_id(self) -> str:
-        return (
-            "f-"
-            + _securely_hash_bytes_changes_between_runs(
-                str(self.path).encode("utf-8")
-            ).hex()
-        )
+    _id_prefix = "f"
+
+    def _get_identity(self) -> str:
+        return str(self.path)
 
     def __repr__(self) -> str:
         return f'<PathAsset "{self.path}">'
@@ -471,9 +466,10 @@ class UrlAsset(Asset):
 
 
 class RehostedUrlAsset(HostedAsset, UrlAsset):
-    def _get_secret_id(self) -> str:
-        bytes_url = str(self._url).encode()
-        return "u-" + _securely_hash_bytes_changes_between_runs(bytes_url).hex()
+    _id_prefix = "u"
+
+    def _get_identity(self) -> str:
+        return str(self._url)
 
 
 # The pattern that recognizes the start of an SVG document.

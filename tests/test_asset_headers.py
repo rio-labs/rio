@@ -309,6 +309,63 @@ def test_same_data_served_differently_gets_separate_urls(
     assert "content-security-policy" not in pdf_response.headers
 
 
+def test_asset_ids_depend_on_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Checks that an asset's id can't be computed from what identifies it.
+
+    Anyone who has an asset's id can download the asset. Some assets are
+    identified by something others can guess, such as a file's path, so the id
+    has to mix in a secret that only the running program knows. The same path
+    must therefore produce a different id once that secret is different.
+    """
+    # Compute the id of a file under the current secret. The assets are
+    # created directly, so the second one isn't taken from the cache of
+    # existing assets.
+    path = Path("/data/invoices/42.pdf")
+    original_id = assets.PathAsset(path).secret_id
+
+    # Compute the id of the same file under a different secret
+    monkeypatch.setattr(rio.utils, "_SECURE_HASH_SEED", b"another secret")
+    other_id = assets.PathAsset(path).secret_id
+
+    # Make sure the id changed with the secret
+    assert original_id != other_id
+
+
+def test_different_kinds_of_assets_never_share_an_id() -> None:
+    """
+    Checks that assets of different kinds get unrelated ids.
+
+    A file, a text and some bytes can be identified by the same characters, such
+    as a file named "foo" and a text that reads "foo". The kind of asset is part
+    of its id, so these must still get entirely different hashes, not only a
+    different tag in front.
+    """
+    # Create one asset of each kind, all identified by the same characters
+    same_assets = [
+        assets.BytesAsset(b"foo"),
+        assets.StringAsset("foo"),
+        assets.PathAsset(Path("foo")),
+        assets.RehostedUrlAsset(rio.URL("foo")),
+    ]
+
+    # Make sure their hashes differ, ignoring the tag in front
+    hashes = {asset.secret_id.partition("-")[2] for asset in same_assets}
+    assert len(hashes) == len(same_assets)
+
+
+def test_secure_hash_keeps_values_apart() -> None:
+    """
+    Checks that the secure hash knows where one value ends and the next begins.
+
+    The hash combines several values, such as an asset's path and its type.
+    Values that only add up to the same characters, such as "ab" followed by "c"
+    and "a" followed by "bc", must still produce different hashes. Otherwise two
+    different assets could end up with the same id.
+    """
+    assert rio.utils.secure_hash("ab", "c") != rio.utils.secure_hash("a", "bc")
+
+
 @pytest.mark.parametrize("route", DIRECTORY_ROUTES)
 @pytest.mark.parametrize("file_name, media_type", DIRECTORY_FILES.items())
 def test_directory_files_are_typed_but_not_sandboxed(

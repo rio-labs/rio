@@ -94,7 +94,7 @@ class FundamentalComponent(Component):
     def __init_subclass__(cls) -> None:
         # Assign a unique id to this class. This allows the frontend to identify
         # components.
-        hash_ = utils.secure_string_hash(
+        hash_ = utils.secure_hash(
             cls.__module__,
             cls.__qualname__,
             hash_length=12,
