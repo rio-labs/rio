@@ -7,9 +7,7 @@ import html
 import json
 import logging
 import os
-import random
 import secrets
-import string
 import tempfile
 import typing as t
 import weakref
@@ -296,9 +294,6 @@ class FastapiServer(fastapi.FastAPI, AbstractAppServer):
             str, asyncio.Future[list[utils.FileInfo]]
         ] = timer_dict.TimerDict(default_duration=timedelta(minutes=15))
 
-        # A mapping of unique URLs that will set the corresponding cookies
-        self._cookie_urls: dict[str, t.Mapping[str, str]] = {}
-
         # A function that takes a websocket as input and returns a transport.
         # This allows unit tests to override our transport, since they need
         # access to the sent/received messages.
@@ -344,9 +339,9 @@ class FastapiServer(fastapi.FastAPI, AbstractAppServer):
             methods=["GET"],
         )
         self.add_api_route(
-            "/rio/cookies/{url}",
+            "/rio/cookies",
             self._serve_cookies,
-            methods=["GET"],
+            methods=["POST"],
         )
         self.add_api_route(
             "/rio/upload/{upload_token}",
@@ -462,26 +457,29 @@ class FastapiServer(fastapi.FastAPI, AbstractAppServer):
 
         return result
 
-    def url_for_cookies(self, cookies: t.Mapping[str, str]) -> str:
-        while True:
-            url = "".join(random.choices(string.ascii_letters, k=15))
-
-            if url not in self._cookie_urls:
-                break
-
-        self._cookie_urls[url] = cookies
-
-        return "/rio/cookies/" + url
-
-    async def _serve_cookies(self, url: str):
+    async def _serve_cookies(
+        self,
+        request: fastapi.Request,
+    ) -> fastapi.Response:
+        # Find the session asking for its cookies. Its page sends the session
+        # token in a header, which other websites can't add to their requests.
+        # Taking the token from anywhere else, such as the URL, would let an
+        # attacker get a victim to open a link carrying the attacker's own
+        # token, putting the attacker's cookies, such as a login, into the
+        # victim's browser.
         try:
-            cookies = self._cookie_urls.pop(url)
+            session_token = request.headers["X-Rio-Session-Token"]
+            session = self._active_session_tokens[session_token]
         except KeyError:
-            return fastapi.responses.Response(status_code=404)
+            raise fastapi.HTTPException(
+                status_code=fastapi.status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid session token.",
+            )
 
+        # Set the cookies the session has waiting, if any
         response = fastapi.Response()
 
-        for name, value in cookies.items():
+        for name, value in session._take_pending_cookies().items():
             response.set_cookie(name, value, httponly=True)
 
         return response

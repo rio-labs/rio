@@ -350,6 +350,11 @@ class Session(unicall.Unicall, metaclass=RioDataclassMeta):
         # were last saved.
         self._last_settings_save_time: float = -float("inf")
 
+        # Cookies that haven't reached the browser yet. Browsers only accept
+        # cookies hidden from scripts as part of an HTTP response, so these wait
+        # here until the page asks for them.
+        self._pending_cookies: dict[str, str] = {}
+
         # HTML components have source code which must be evaluated by the client
         # exactly once. Keep track of which components have already sent their
         # source code.
@@ -1470,10 +1475,36 @@ window.location.href = {json.dumps(str(active_page_url))};
             tasks.append(self._remote_set_user_settings(delta_settings))
 
         if cookies:
-            url = self._app_server.url_for_cookies(cookies)
-            tasks.append(self._evaluate_javascript(f"fetch({url!r})"))
+            # Keep the cookies until the page collects them. Newer values
+            # replace older ones that were never collected.
+            self._pending_cookies.update(cookies)
+
+            # Have the page collect the cookies. It proves that it belongs to
+            # this session by sending its session token along.
+            tasks.append(
+                self._evaluate_javascript(
+                    "fetch(`${globalThis.RIO_BASE_URL}rio/cookies`, {"
+                    'method: "POST", '
+                    'headers: {"X-Rio-Session-Token": globalThis.SESSION_TOKEN}'
+                    "})"
+                )
+            )
 
         await asyncio.gather(*tasks)
+
+    def _take_pending_cookies(self) -> dict[str, str]:
+        """
+        Hands over the cookies that haven't reached the browser yet.
+
+        Some settings are stored as cookies hidden from scripts, which browsers
+        only accept as part of an HTTP response. The session keeps such cookies
+        waiting until its page asks for them, and this method hands them over so
+        they can be sent along with the answer. Every cookie is handed over only
+        once, so asking again returns only cookies that changed since.
+        """
+        cookies = self._pending_cookies
+        self._pending_cookies = {}
+        return cookies
 
     def _save_settings_soon(self) -> None:
         if self._settings_save_task is None:

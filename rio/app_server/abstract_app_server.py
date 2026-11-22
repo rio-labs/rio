@@ -228,14 +228,6 @@ class AbstractAppServer(abc.ABC):
         )
 
     @abc.abstractmethod
-    def url_for_cookies(self, cookies: t.Mapping[str, str]) -> str:
-        """
-        Return a URL that will set the given cookies when fetched. The cookies
-        must have the http-only flag set.
-        """
-        raise NotImplementedError
-
-    @abc.abstractmethod
     async def pick_file(
         self,
         session: rio.Session,
