@@ -31,6 +31,13 @@ def parse_icon_name(icon_name: str) -> tuple[str, str, str | None]:
     # old code continues to work.
     normalized_icon_name = icon_name.replace("-", "_")
 
+    # Refuse names that could point outside the icon folders. Every part of the
+    # name ends up in a file path, the set included, so check all of it.
+    if ".." in normalized_icon_name or "\\" in normalized_icon_name:
+        raise AssetError(
+            f"Invalid icon name `{icon_name}`. Traversal characters are not allowed."
+        )
+
     # Determine the icon set
     sections = normalized_icon_name.split("/")
 
@@ -45,11 +52,6 @@ def parse_icon_name(icon_name: str) -> tuple[str, str, str | None]:
         )
 
     # Determine the icon name and variant
-    if ".." in normalized_icon_name or "\\" in normalized_icon_name:
-        raise AssetError(
-            f"Invalid icon name `{icon_name}`. Traversal characters are not allowed."
-        )
-
     sections = normalized_icon_name.split(":")
 
     if len(sections) == 1:
@@ -126,6 +128,12 @@ def _get_icon_svg_path(icon_name: str) -> Path:
     """
     # Prepare some paths
     icon_set, icon_name, variant = parse_icon_name(icon_name)
+
+    # Only look on disk for sets that have been registered
+    if icon_set not in icon_set_archives:
+        raise AssetError(
+            f"No icon set with the name {icon_set!r} is registered"
+        )
 
     icon_set_dir = _icon_set_extraction_dir(icon_set)
 
