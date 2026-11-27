@@ -237,6 +237,12 @@ class Dropdown(KeyboardFocusableFundamentalComponent, t.Generic[T]):
         # Parse the message
         assert isinstance(msg, dict), msg
 
+        # Ignore the message if the dropdown is disabled. The page doesn't send
+        # changes while disabled, so anything that arrives anyway didn't come
+        # from someone using the page as intended.
+        if not self.is_sensitive:
+            return
+
         # The frontend works with names, not values. Get the corresponding
         # value.
         try:

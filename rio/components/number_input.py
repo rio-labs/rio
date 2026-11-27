@@ -8,6 +8,7 @@ from uniserde import JsonDoc
 
 import rio
 
+from .. import utils
 from .keyboard_focusable_components import KeyboardFocusableFundamentalComponent
 
 __all__ = [
@@ -236,6 +237,27 @@ class NumberInput(KeyboardFocusableFundamentalComponent):
             "reportFocusGain": self.on_gain_focus is not None,
         }
 
+    def _clamp_value(self, value: float) -> float:
+        """
+        Returns the closest value the input allows.
+
+        A number input only allows values with as many decimals as it is set to
+        show, and, if it has a minimum or maximum, only values within them. This
+        method moves any other value to the nearest one the input allows, the
+        same way the browser does when the user types a number.
+        """
+        # Round off any extra decimals
+        value = round(value, self.decimals)
+
+        # Keep it within the limits
+        if self.minimum is not None:
+            value = max(self.minimum, value)
+
+        if self.maximum is not None:
+            value = min(self.maximum, value)
+
+        return value
+
     async def _on_message_(self, msg: t.Any) -> None:
         # Listen for messages indicating the user has confirmed their input
         #
@@ -250,10 +272,26 @@ class NumberInput(KeyboardFocusableFundamentalComponent):
             old_value = self.value
 
             new_value = msg["value"]
-            assert isinstance(new_value, (int, float))
 
-            self._apply_delta_state_from_frontend({"value": new_value})
+            if not utils.is_finite_number(new_value):
+                raise AssertionError(
+                    f"Frontend tried to set `NumberInput.value` to a non-number: {new_value!r}"
+                )
 
+            # The browser only ever sends values the input allows, but nothing
+            # stops a hand-made message from sending any number. Apps rely on
+            # the input's limits, so move such values back where they belong.
+            fitted_value = self._clamp_value(new_value)
+
+            # Send corrected values back to the browser. A value taken as it is
+            # already shows in the browser, so keep it from being sent.
+            if fitted_value != new_value:
+                self.value = fitted_value
+            else:
+                self._apply_delta_state_from_frontend({"value": new_value})
+
+            # Report the value the input ended up with
+            new_value = self.value
             value_has_changed = old_value != self.value
         else:
             new_value = self.value

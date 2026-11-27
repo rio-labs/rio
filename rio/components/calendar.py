@@ -125,6 +125,12 @@ class Calendar(FundamentalComponent):
         # Parse the message
         assert isinstance(msg, dict), msg
 
+        # Ignore the message if the calendar is disabled. The page doesn't send
+        # changes while disabled, so anything that arrives anyway didn't come
+        # from someone using the page as intended.
+        if not self.is_sensitive:
+            return
+
         try:
             new_year = msg["year"]
             new_month = msg["month"]

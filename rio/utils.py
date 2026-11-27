@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import io
+import math
 import mimetypes
 import os
 import re
@@ -373,6 +374,18 @@ class FileInfo:
 
         # Invalid
         raise ValueError("Invalid type. Expected 'r' or 'rb'.")
+
+
+def is_finite_number(value: object) -> bool:
+    """
+    Checks whether the given value is an ordinary number.
+    """
+    # Booleans pass for integers, so rule them out explicitly
+    if isinstance(value, bool):
+        return False
+
+    # Accept only numbers with a definite value
+    return isinstance(value, (int, float)) and math.isfinite(value)
 
 
 def is_safe_url(url: str | URL) -> bool:

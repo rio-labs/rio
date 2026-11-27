@@ -9,6 +9,7 @@ from uniserde import JsonDoc
 
 import rio
 
+from .. import utils
 from .component import AccessibilityRole, Key
 from .fundamental_component import FundamentalComponent
 
@@ -222,19 +223,58 @@ class Slider(FundamentalComponent):
                 f"Frontend tried to set `Slider.value` even though `is_sensitive` is `False`"
             )
 
+        if "value" in delta_state and not utils.is_finite_number(
+            delta_state["value"]
+        ):
+            raise AssertionError(
+                f"Frontend tried to set `Slider.value` to a non-number: {delta_state['value']!r}"
+            )
+
+    def _clamp_value(self, value: float) -> float:
+        """
+        Returns the closest value the slider allows.
+        """
+        # Snap the value to the step size
+        if self.step != 0:
+            value = round(value / self.step) * self.step
+
+        # Keep it within the range
+        return min(self.maximum, max(self.minimum, value))
+
+    def _apply_delta_state_from_frontend(
+        self, delta_state: dict[str, t.Any]
+    ) -> None:
+        # The browser only ever sends values the slider allows, but nothing
+        # stops a hand-made message from sending any number. Apps rely on the
+        # slider's limits, so move such values back where they belong.
+        value = delta_state["value"]
+        fitted_value = self._clamp_value(value)
+
+        # Decide whether the browser's value needs correcting. The browser works
+        # out the value from where the knob sits, so honest values are often off
+        # by a tiny rounding error, which isn't worth correcting.
+        tolerance = 1e-9 * (self.maximum - self.minimum)
+
+        needs_correction = not math.isclose(
+            fitted_value, value, abs_tol=tolerance
+        )
+
+        # Send corrected values back to the browser, so it shows them too. A
+        # value taken as it is already shows in the browser, so keep it from
+        # being sent.
+        if needs_correction:
+            self.value = fitted_value
+        else:
+            super()._apply_delta_state_from_frontend(delta_state)
+
     async def _call_event_handlers_for_delta_state(
         self, delta_state: JsonDoc
     ) -> None:
-        # Trigger on_change event
-        try:
-            new_value = delta_state["value"]
-        except KeyError:
-            pass
-        else:
-            assert isinstance(new_value, (int, float)), new_value
+        # Trigger on_change event, with the value the slider ended up with
+        if "value" in delta_state:
             await self.call_event_handler(
                 self.on_change,
-                SliderChangeEvent(new_value),
+                SliderChangeEvent(self.value),
             )
 
 
