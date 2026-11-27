@@ -101,6 +101,35 @@ async def test_links_to_safe_urls_keep_their_target() -> None:
         assert target_url == "https://example.com"
 
 
+@pytest.mark.parametrize("url", UNSAFE_URLS)
+async def test_pdf_viewers_refuse_unsafe_urls(url: str) -> None:
+    """
+    Checks that a PDF viewer given an unsafe URL is sent no document.
+
+    The browser gets no address at all, neither for the document nor for the
+    download link shown when the document can't be displayed.
+    """
+    async with rio.testing.DummyClient(
+        lambda: rio.PdfViewer(rio.URL(url))
+    ) as test_client:
+        viewer = test_client.get_component(rio.PdfViewer)
+        assert viewer._custom_serialize_()["pdfUrl"] is None
+
+
+async def test_pdf_viewers_keep_safe_urls() -> None:
+    """
+    Checks that a PDF viewer given a safe URL is sent that URL.
+
+    This makes sure the check for unsafe URLs doesn't break ordinary documents.
+    """
+    async with rio.testing.DummyClient(
+        lambda: rio.PdfViewer(rio.URL("https://example.com/document.pdf"))
+    ) as test_client:
+        viewer = test_client.get_component(rio.PdfViewer)
+        pdf_url = viewer._custom_serialize_()["pdfUrl"]
+        assert pdf_url == "https://example.com/document.pdf"
+
+
 async def _navigate_and_record(
     url: str,
     app: rio.App | None = None,

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import logging
 import typing as t
 from pathlib import Path
 
 from uniserde import JsonDoc
 from yarl import URL
 
-from .. import assets
+from .. import assets, utils
 from .component import AccessibilityRole, Key
 from .fundamental_component import FundamentalComponent
 
@@ -28,6 +29,9 @@ class PdfViewer(FundamentalComponent):
     access. To display a local file use a `pathlib.Path` object. Finally, if you
     already have the document data in memory you can pass it as a `bytes`
     object.
+
+    Note: A URL that would run code rather than lead to a document, such as a
+        `javascript:` URL, is refused with a warning, and nothing is shown.
 
     Warning: Unlike most components in Rio, the `PdfViewer` component does not
         have a large `natural` size, but instead only displays part of the
@@ -142,8 +146,24 @@ class PdfViewer(FundamentalComponent):
         return self._cached_pdf_asset
 
     def _custom_serialize_(self) -> JsonDoc:
+        # Get the URL the browser loads the document from
+        pdf_url = self._get_pdf_asset()._serialize(self.session)
+
+        # Refuse unsafe URLs, which would run code instead of loading a document
+        if not utils.is_safe_url(pdf_url):
+            logging.warning(
+                f"A PdfViewer was given the unsafe URL `{pdf_url}`, and will"
+                f" show nothing. URLs such as `javascript:` URLs run code inside"
+                f" the app, which could be used to attack its users, so Rio"
+                f" refuses to open them."
+            )
+            return {
+                "pdfUrl": None,
+            }
+
+        # Serialize everything
         return {
-            "pdfUrl": self._get_pdf_asset()._serialize(self.session),
+            "pdfUrl": pdf_url,
         }
 
 

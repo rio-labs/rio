@@ -4,12 +4,13 @@ import { ComponentBase, ComponentState, DeltaState } from "./componentBase";
 
 export type PdfViewerState = ComponentState & {
     _type_: "PdfViewer-builtin";
-    pdfUrl: string;
+    pdfUrl: string | null;
 };
 
 export class PdfViewerComponent extends ComponentBase<PdfViewerState> {
     private objectElement: HTMLObjectElement;
     private fallbackColumn: HTMLElement;
+    private downloadLink: HTMLAnchorElement;
 
     createElement(context: ComponentStatesUpdateContext): HTMLElement {
         let element = document.createElement("div");
@@ -30,9 +31,22 @@ export class PdfViewerComponent extends ComponentBase<PdfViewerState> {
         this.fallbackColumn.appendChild(iconElement);
         applyIcon(iconElement, "material/error", "danger");
 
+        // Explain the problem and offer a download instead
         let textElement = document.createElement("div");
-        textElement.innerHTML = `The PDF document cannot be displayed in your browser.<br>You can try to <a href="${this.state.pdfUrl}" download target="_blank">download</a> it instead.`;
         this.fallbackColumn.appendChild(textElement);
+
+        this.downloadLink = document.createElement("a");
+        this.downloadLink.textContent = "download";
+        this.downloadLink.download = "";
+        this.downloadLink.target = "_blank";
+
+        textElement.append(
+            "The PDF document cannot be displayed in your browser.",
+            document.createElement("br"),
+            "You can try to ",
+            this.downloadLink,
+            " it instead."
+        );
 
         return element;
     }
@@ -43,12 +57,17 @@ export class PdfViewerComponent extends ComponentBase<PdfViewerState> {
     ): void {
         super.updateElement(deltaState, context);
 
-        if (
+        // Without a document, show nothing and offer nothing to download
+        if (deltaState.pdfUrl === null) {
+            this.objectElement.removeAttribute("data");
+            this.downloadLink.removeAttribute("href");
+        } else if (
             deltaState.pdfUrl !== undefined &&
             this.objectElement.data !== deltaState.pdfUrl
         ) {
-            // Update the PDF source
+            // Update the PDF source, and the download link along with it
             this.objectElement.data = deltaState.pdfUrl;
+            this.downloadLink.href = deltaState.pdfUrl;
         }
     }
 }
