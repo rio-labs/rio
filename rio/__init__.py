@@ -1,4 +1,4 @@
-__version__ = "0.12.5rc0"
+__version__ = "0.12.5"
 
 
 import logging
