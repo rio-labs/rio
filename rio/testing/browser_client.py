@@ -5,7 +5,6 @@ import contextlib
 import sys
 import typing as t
 
-import asyncio_atexit
 import introspection
 import playwright.async_api
 import uvicorn
@@ -81,13 +80,18 @@ async def prepare_browser_client():
     browser used by `BrowserClient`s. This context manager should also help with
     that.
     """
+    global server_manager
+
     await _get_server_manager()
 
     try:
         yield
     finally:
+        # Stop the browser and server, and forget them so a later client starts
+        # fresh ones instead of reusing stopped ones
         if server_manager is not None:
             await server_manager.stop()
+            server_manager = None
 
 
 class BrowserClient(BaseClient):
@@ -318,8 +322,10 @@ class ServerManager:
         return await self._browser_context.new_page()
 
     async def start(self) -> None:
-        asyncio_atexit.register(self.stop)
-
+        # Shutting down is left to `prepare_browser_client`. A hook that runs
+        # when the event loop closes cannot do it, because pytest's async plugin
+        # cancels every task before closing the loop, including the tasks that
+        # Playwright and uvicorn need to shut down cleanly.
         await self._start_browser()
         await self._start_uvicorn_server()
 
