@@ -12,10 +12,7 @@ from ..utils import EventHandler
 from .component import AccessibilityRole, Component, Key
 from .fundamental_component import FundamentalComponent
 
-__all__ = [
-    "CustomTreeItem",
-    "SimpleTreeItem",
-]
+__all__ = ["CustomTreeItem", "SimpleTreeItem", "TreeItemExpansionChangeEvent"]
 
 
 @t.final

@@ -3230,8 +3230,13 @@ a.remove();
             # If no one needs a rebuild, we're done
             break
 
-        # Find out which components were unmounted
-        unmounted_components = add_children(all_children_old - all_children_new)
+        # Find out which components were unmounted. A keyed component may
+        # survive even though its old parent is gone, so subtract the full new
+        # subtrees (not just the direct children) to avoid unmounting a
+        # component that is still alive.
+        unmounted_components = add_children(all_children_old) - add_children(
+            all_children_new
+        )
 
         # The state/children of newly mounted components must also be sent to
         # the client.
@@ -3524,6 +3529,8 @@ a.remove();
             reconciled_build_result = reconciled_components_new_to_old[
                 new_build
             ]
+            old_build_data.build_result = reconciled_build_result
+            old_build_data.direct_children = {reconciled_build_result}
         except KeyError:
             reconciled_build_result = new_build
             old_build_data.build_result = new_build

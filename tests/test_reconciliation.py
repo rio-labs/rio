@@ -432,3 +432,87 @@ async def test_only_newly_instantiated_components_are_reconciled():
         # The 3rd Text wasn't instantiated by the RootComponent, so its text
         # should have remained unchanged
         assert text3.text == "qux"
+
+
+async def test_keyed_child_becomes_build_result():
+    # Regression test: A keyed component that stops being a child and is
+    # instead returned directly from its parent's `build` used to break
+    # reconciliation. The old wrapper (and its other children) were never
+    # removed from the tree, so they lingered in the client-side DOM.
+    class Toggler(rio.Component):
+        done: bool = False
+
+        def build(self) -> rio.Component:
+            table = rio.Table({"x": ["1"]}, key="table")
+            if self.done:
+                return table
+            return rio.Column(table, rio.ProgressCircle())
+
+    async with rio.testing.DummyClient(Toggler) as test_client:
+        root = test_client.get_component(Toggler)
+
+        # Initially the keyed table is wrapped in a Column next to a
+        # ProgressCircle.
+        test_client.get_component(rio.Column)
+        test_client.get_component(rio.ProgressCircle)
+        table = test_client.get_component(rio.Table)
+
+        root.done = True
+        await test_client.wait_for_refresh()
+
+        # The Column and ProgressCircle are no longer part of the tree and must
+        # have been unmounted.
+        with pytest.raises(ValueError):
+            test_client.get_component(rio.Column)
+        with pytest.raises(ValueError):
+            test_client.get_component(rio.ProgressCircle)
+
+        # The keyed table itself survives (reconciled with its old instance).
+        assert test_client.get_component(rio.Table) is table
+
+
+async def test_surviving_keyed_component_is_not_unmounted():
+    # A keyed component that survives a refresh must not be treated as
+    # unmounted, even when its old wrapper disappears from the tree.
+    # `add_children` walks the removed wrapper's whole subtree and used to
+    # pick up the still-alive keyed component, firing its `on_unmount`.
+    class Keyed(rio.Component):
+        text: str
+
+        # Rio mustn't interpret this as state, otherwise it triggers rebuilds
+        if t.TYPE_CHECKING:
+            unmount_count: int = 0
+
+        def __post_init__(self) -> None:
+            self.unmount_count = 0
+
+        @rio.event.on_unmount
+        def _on_unmount(self) -> None:
+            self.unmount_count += 1
+
+        def build(self) -> rio.Component:
+            return rio.Text(self.text)
+
+    class Toggler(rio.Component):
+        toggle: bool = False
+
+        def build(self) -> rio.Component:
+            if not self.toggle:
+                return rio.Column(rio.Container(Keyed("A", key="k")))
+            return rio.Row(
+                rio.Container(rio.Text("B")),
+                rio.Container(Keyed("C", key="k")),
+            )
+
+    async with rio.testing.DummyClient(Toggler) as test_client:
+        root = test_client.get_component(Toggler)
+        keyed = test_client.get_component(Keyed)
+
+        root.toggle = True
+        await test_client.wait_for_refresh()
+
+        # The keyed component moved into the new tree and is still alive ...
+        assert test_client.get_component(Keyed) is keyed
+        assert keyed.text == "C"
+        # ... so `on_unmount` must not have fired for it.
+        assert keyed.unmount_count == 0
