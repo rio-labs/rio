@@ -2,7 +2,39 @@
 
 ## unreleased
 
+- Add `max_width` and `max_height` parameters to all components. Many thanks to
+  Yevhen Bondarenko for contributing this feature!
+
+## 0.12.5
+
+### Improvements
+
+- The app icon is now converted to `.ico` for webview backends that require it
+- Assets are now served with `X-Content-Type-Options: nosniff`, a content type
+  fallback and a sandbox
+
+### Bugfixes
+
+- Fix path traversal when serving assets: URL-encoded `..` segments (e.g.
+  `%2e%2e/`, `..%2f`, `..%5c`) could escape the assets directory and serve
+  arbitrary files
+- Assets served in different ways now get their own URLs, and asset IDs are
+  kept secret
+- Sessions now only hand their http-only cookies to their own page
+- Block navigation to `javascript:` URLs
+- Add another layer of link protection to the PDF viewer
+
+## 0.12.4
+
+### Improvements
+
 - `NewType` is now supported for URL parameters
+- Drop support for EOL Python 3.10
+- Renamed the "Dashboard Better Name" template to "Admin Panel", and gave it
+  its own README, summary and thumbnail
+
+### Bugfixes
+
 - Fix `rioSendMessage` in inline `rio.Webview`s being shared by all Webviews on
   the page (last script to run won), which misrouted messages sent from
   deferred callbacks (event listeners, `IntersectionObserver`s, `setTimeout`s,
@@ -15,6 +47,10 @@
 - Fix a traceback (and `on_app_close` handlers running late) that sometimes
   appeared when closing an app window, caused by uvicorn crashing during
   shutdown
+- Fix `Tabs` crashing when reconciled
+- Fix fresh pages being attached to existing sessions, leaving them without a
+  theme or fonts
+- Fix `ScrollContainer` content not filling the container
 
 ## 0.12.3
 
