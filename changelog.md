@@ -4,6 +4,10 @@
 
 - Add `max_width` and `max_height` parameters to all components. Many thanks to
   Yevhen Bondarenko for contributing this feature!
+- Fix streamed files (such as a playing video) staying open after the client
+  disconnects: they are now closed right away instead of whenever the response
+  is garbage collected. On Windows this kept the file from being renamed or
+  deleted.
 
 ## 0.12.5
 

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import fastapi
 from fastapi import HTTPException
+from starlette.types import Receive, Scope, Send
 
 __all__ = [
     "range_requests_response",
@@ -99,11 +100,44 @@ def range_requests_response(
         status_code = fastapi.status.HTTP_206_PARTIAL_CONTENT
 
     # Construct the response
-    return fastapi.responses.StreamingResponse(
+    return _ClosingStreamingResponse(
         send_bytes_range_requests(data, start, end),
         headers=headers,
         status_code=status_code,
     )
+
+
+class _ClosingStreamingResponse(fastapi.responses.StreamingResponse):
+    """
+    A streaming response that closes its iterator when it's done.
+
+    `StreamingResponse` stops iterating when the client disconnects, but it
+    doesn't close the iterator. A generator that holds a file open (like
+    `send_bytes_range_requests`) would keep the file open until it's garbage
+    collected, which can take arbitrarily long. On Windows, an open file can't
+    be renamed or deleted in the meantime.
+    """
+
+    def __init__(
+        self,
+        iterator: t.Generator[bytes, None, None],
+        *,
+        headers: dict[str, str],
+        status_code: int,
+    ) -> None:
+        self._iterator = iterator
+        super().__init__(iterator, headers=headers, status_code=status_code)
+
+    async def __call__(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+    ) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._iterator.close()
 
 
 def send_bytes_range_requests(
@@ -111,7 +145,7 @@ def send_bytes_range_requests(
     start: int,
     end: int,
     chunk_size: int = 1024 * 1024 * 16,
-) -> t.Iterator[bytes]:
+) -> t.Generator[bytes, None, None]:
     """
     Send a file in chunks using Range Requests specification RFC7233. `start`
     and `end` are inclusive as per the spec.
