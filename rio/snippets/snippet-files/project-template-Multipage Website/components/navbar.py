@@ -139,8 +139,10 @@ class Navbar(rio.Component):
         # that are created during app creation. Since multiple pages can be
         # active at a time (e.g. /foo/bar/baz), this is a list rather than just
         # a single page.
-        active_page = self.session.active_page_instances[0]
-        active_page_url_segment = active_page.url_segment
+        active_pages = self.session.active_page_instances
+        active_page_url_segment = (
+            active_pages[0].url_segment if active_pages else None
+        )
 
         # Determine styling based on theme (light or dark)
         if self.session.theme.is_light_theme:
