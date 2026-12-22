@@ -390,3 +390,23 @@ def test_invalid_stops_raise_error(
     """
     with pytest.raises(ValueError, match=re.escape(error_msg)):
         rio.utils.verify_and_interpolate_gradient_stops(stops_in)
+
+
+@pytest.mark.parametrize(
+    "make_color",
+    [
+        lambda: rio.Color.from_oklab(math.nan, 0.0, 0.0),
+        lambda: rio.Color.from_oklab(0.5, math.nan, 0.0),
+        lambda: rio.Color.from_rgb(math.nan, 0.0, 0.0),
+        lambda: rio.Color.from_rgb(0.0, 0.0, 0.0, opacity=math.nan),
+        lambda: rio.Color.from_hsv(math.nan, 0.0, 0.0),
+        lambda: rio.Color.from_gray(math.nan),
+        lambda: rio.Color.RED.desaturated(math.nan),
+    ],
+)
+def test_color_rejects_nan(make_color) -> None:
+    # NaN comparisons are all False, so range checks written as
+    # `x < lo or x > hi` used to let NaN through, only to fail later
+    # (e.g. when formatting the color as hex).
+    with pytest.raises(ValueError):
+        make_color()
