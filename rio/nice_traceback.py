@@ -15,7 +15,6 @@ import typing as t
 from pathlib import Path
 
 import path_imports
-import revel
 
 import rio
 
@@ -30,6 +29,8 @@ __all__ = [
 def print_exception(
     error: BaseException, *, relpath: Path | None = None
 ) -> None:
+    import revel
+
     text = format_exception_revel(error, relpath=relpath)
     revel.print(text)
 
@@ -245,6 +246,9 @@ def format_exception_revel(
     """
     Format an exception using revel's styling.
     """
+
+    # Revel changes terminal state on import, so load it only for console output.
+    import revel
 
     # Prepare the style
     style = FormatStyle(

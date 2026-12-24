@@ -19,7 +19,6 @@ from datetime import tzinfo
 
 import introspection
 import ordered_set
-import revel
 import starlette.datastructures
 import typing_extensions as te
 import unicall.json_rpc
@@ -916,6 +915,8 @@ window.resizeTo(screen.availWidth, screen.availHeight);
 
         # Display and discard exceptions
         except Exception as error:
+            import revel
+
             revel.error("Exception in event handler:")
             nice_traceback.print_exception(error)
 
@@ -937,6 +938,8 @@ window.resizeTo(screen.availWidth, screen.availHeight);
 
         # Display and discard exceptions
         except Exception:
+            import revel
+
             revel.error("Exception in event handler:")
             traceback.print_exc()
             return
@@ -949,6 +952,8 @@ window.resizeTo(screen.availWidth, screen.availHeight);
             try:
                 await result
             except Exception:
+                import revel
+
                 revel.error("Exception in event handler:")
                 traceback.print_exc()
 
@@ -1037,6 +1042,8 @@ window.resizeTo(screen.availWidth, screen.availHeight);
             return
 
         if error is not None:
+            import revel
+
             revel.error("Background task crashed:")
             traceback.print_exception(type(error), error, error.__traceback__)
 
