@@ -7,7 +7,6 @@ import typing as t
 import weakref
 
 import introspection.typing
-import revel
 
 import rio
 
@@ -273,6 +272,8 @@ class PendingAttributeBinding:
         return f"You attempted to use `{operation}` on a pending attribute binding. This is not supported. Attribute bindings are an instruction for Rio to synchronize the state of two components. They do not have a value. For more information, see https://rio-ui.dev/docs/howto/attribute-bindings"
 
     def _warn_about_incorrect_usage(self, operation: str) -> None:
+        import revel
+
         revel.warning(self._get_error_message(operation))
 
     def __getattr__(self, name: str):
