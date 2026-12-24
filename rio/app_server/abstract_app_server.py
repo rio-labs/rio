@@ -15,7 +15,6 @@ from pathlib import Path
 
 import langcodes
 import pytz
-import revel
 import starlette.datastructures
 
 import rio
@@ -360,6 +359,8 @@ class AbstractAppServer(abc.ABC):
                 self.weakly_host_asset(font_face.file)
                 font_faces.append(font_face)
         except Exception as error:
+            import revel
+
             revel.error(f"Failed to load font faces of {font!r}:")
             nice_traceback.print_exception(error)
 
