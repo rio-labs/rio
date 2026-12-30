@@ -216,16 +216,16 @@ class Color(SelfSerializing):
         `ValueError`: If any of the values are outside of their valid ranges.
         """
         # Verify all values
-        if l < 0.0 or l > 1.0:
+        if not (0.0 <= l <= 1.0):
             raise ValueError("`l` must be between 0.0 and 1.0")
 
-        if a < -0.5 or a > 0.5:
+        if not (-0.5 <= a <= 0.5):
             raise ValueError("`a` must be between -0.5 and 0.5")
 
-        if b < -0.5 or b > 0.5:
+        if not (-0.5 <= b <= 0.5):
             raise ValueError("`b` must be between -0.5 and 0.5")
 
-        if opacity < 0.0 or opacity > 1.0:
+        if not (0.0 <= opacity <= 1.0):
             raise ValueError("`opacity` must be between 0.0 and 1.0")
 
         # Instantiate the color, bypassing the blocked constructor.
@@ -283,18 +283,18 @@ class Color(SelfSerializing):
         """
 
         # Sanity check the values
-        if red < 0.0 or red > 1.0:
+        if not (0.0 <= red <= 1.0):
             raise ValueError(f"`red` must be between 0.0 and 1.0, not {red}")
 
-        if green < 0.0 or green > 1.0:
+        if not (0.0 <= green <= 1.0):
             raise ValueError(
                 f"`green` must be between 0.0 and 1.0, not {green}"
             )
 
-        if blue < 0.0 or blue > 1.0:
+        if not (0.0 <= blue <= 1.0):
             raise ValueError(f"`blue` must be between 0.0 and 1.0, not {blue}")
 
-        if opacity < 0.0 or opacity > 1.0:
+        if not (0.0 <= opacity <= 1.0):
             raise ValueError(
                 f"`opacity` must be between 0.0 and 1.0, not {opacity}"
             )
@@ -420,13 +420,13 @@ class Color(SelfSerializing):
         `ValueError`: If any of the values are outside of the range `0.0` to
             `1.0`.
         """
-        if hue < 0.0 or hue > 1.0:
+        if not (0.0 <= hue <= 1.0):
             raise ValueError("`hue` must be between 0.0 and 1.0")
 
-        if saturation < 0.0 or saturation > 1.0:
+        if not (0.0 <= saturation <= 1.0):
             raise ValueError("`saturation` must be between 0.0 and 1.0")
 
-        if value < 0.0 or value > 1.0:
+        if not (0.0 <= value <= 1.0):
             raise ValueError("`value` must be between 0.0 and 1.0")
 
         # The opacity will be checked in the `from_rgb` function, so there's no
@@ -487,7 +487,7 @@ class Color(SelfSerializing):
 
         `ValueError`: If `gray` is outside of the range `0.0` to `1.0`.
         """
-        if gray < 0.0 or gray > 1.0:
+        if not (0.0 <= gray <= 1.0):
             raise ValueError("`gray` must be between 0.0 and 1.0")
 
         # The opacity will be checked in the `from_oklab` function, so there's no
@@ -907,7 +907,7 @@ class Color(SelfSerializing):
         `ValueError`: If `amount` is less than `0` or greater than `1`.
         """
         # Make sure the amount is within the valid range
-        if amount < 0.0 or amount > 1.0:
+        if not (0.0 <= amount <= 1.0):
             raise ValueError("`amount` must be between 0.0 and 1.0")
 
         # In Oklab, neutral colors are in the center at `a=0` and `b=0`, meaning
