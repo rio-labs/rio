@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import typing as t
 from pathlib import Path
 
@@ -452,15 +453,22 @@ class RioProjectConfig:
 
         # No such file. Offer to create one
         except FileNotFoundError:
+            # Without a TTY there is no way to ask the user anything. Fail with
+            # a clear message instead of hanging on an interactive prompt.
+            if not sys.stdin.isatty():
+                revel.fatal(
+                    "Couldn't find `rio.toml`, and standard input is not "
+                    "interactive. Run this command from inside a Rio project, "
+                    "or create a new project with `rio new`.",
+                    status_code=1,
+                )
+
             revel.warning(
-                f"You don't appear to be inside of a [bold primary]Rio[/] project. Would you like to create one?"
+                "You don't appear to be inside of a [bold primary]Rio[/] project. Would you like to create one?"
             )
 
             if not revel.select_yes_no("", default_value=True):
-                revel.fatal(
-                    f"Couldn't find `rio.toml`.",
-                    status_code=1,
-                )
+                revel.fatal("Couldn't find `rio.toml`.", status_code=1)
 
             return RioProjectConfig.create_interactively()
 
