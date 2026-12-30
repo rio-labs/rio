@@ -1055,23 +1055,46 @@ class App:
             nonlocal server
             server = serv
 
+        startup_error: BaseException | None = None
+
         # Start the server, and release the lock once it's running
         def run_web_server() -> None:
-            self._run_as_web_server(
-                host=host,
-                port=port,
-                quiet=quiet,
-                running_in_window=True,
-                internal_on_app_start=app_ready_event.set,
-                internal_on_server_created=on_server_created,
-                debug_mode=debug_mode,
-            )
+            nonlocal startup_error
+
+            try:
+                self._run_as_web_server(
+                    host=host,
+                    port=port,
+                    quiet=quiet,
+                    running_in_window=True,
+                    internal_on_app_start=app_ready_event.set,
+                    internal_on_server_created=on_server_created,
+                    debug_mode=debug_mode,
+                )
+
+                # Some uvicorn versions just return if the startup fails
+                if not app_ready_event.is_set():
+                    raise RuntimeError(
+                        "The web server stopped before the app was ready"
+                    )
+            except BaseException as error:
+                if app_ready_event.is_set():
+                    raise
+
+                # The main thread is still waiting for the server. Hand it the
+                # error and release the lock, or it would deadlock.
+                startup_error = error
+                app_ready_event.set()
 
         server_thread = threading.Thread(target=run_web_server)
         server_thread.start()
 
         # Wait for the server to start
         app_ready_event.wait()
+
+        if startup_error is not None:
+            server_thread.join()
+            raise startup_error
 
         # Problem: width and height are given in rem, but we need them in
         # pixels. We'll use pywebview's evaluate_js to find out as soon as the
