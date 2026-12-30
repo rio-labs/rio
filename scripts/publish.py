@@ -29,6 +29,18 @@ def main() -> None:
 
     revel.success("Everything is in order.")
 
+    # Regenerate the API reference that ships with the agent guide. If this
+    # changes any files, the uncommitted-changes check below will fail, so the
+    # changes have to be committed before publishing.
+    revel.print_chapter("Updating generated agent guide")
+    subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT_DIR / "scripts" / "generate_agent_guide_api.py"),
+        ],
+        check=True,
+    )
+
     # Update the templates repository
     revel.print_chapter("Updating templates repository")
     publish_current_templates()

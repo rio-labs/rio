@@ -52,6 +52,11 @@ in the `references/` directory next to this guide (`rio/agent_guide/references/`
   file pickers, clipboard, notifications.
 - `references/theming.md` — colors, themes, fonts, fills, color contexts.
 - `references/components.md` — catalog of built-in components, icons, colors.
+- `references/api/index.md` — generated API reference. Its
+  `api/components/index.md` has a one-line summary of every built-in component,
+  with links to per-component files (`api/components/Button.md`, ...) containing
+  the full constructor signatures and attribute documentation. Generated from
+  the source, so it always matches the installed version.
 - `references/project-and-deployment.md` — project layout, CLI, App options, lifecycle callbacks,
   running and deploying.
 
