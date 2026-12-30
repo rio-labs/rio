@@ -130,6 +130,7 @@ Rio uses `ComponentMeta` metaclass to transform component classes into observabl
 - `/rio/app.py` - Core `App` class and application setup
 - `/rio/session.py` - Session state and lifecycle management
 - `/rio/cli/` - Command-line interface (rio new, rio run, etc.)
+- `/rio/agent_guide/` - Agent-facing user guide (`AGENTS_GUIDE.md` + `references/`), shipped in the wheel; edit this when changing the skill-style usage docs
 - `/rio/observables/` - Observable property system and state tracking
 - `/rio/transports/` - WebSocket and HTTP transport layers
 - `/rio/component_meta.py` - Metaclass for component creation
