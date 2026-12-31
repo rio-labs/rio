@@ -449,6 +449,14 @@ def url_relative_to_base(base: URL, other: URL) -> URL:
     if other_parts and other_parts[-1] == "":
         other_parts = other_parts[:-1]
 
+    # A shorter path cannot be a child of the base, even if every segment
+    # it does have matches (zip would silently stop at the shorter path).
+    if len(other_parts) < len(base_parts):
+        raise ValueError(
+            f"`{base}` is not a base URL of `{other}`. "
+            f"The path of `{other}` is shorter than the base path"
+        )
+
     # See if the base is a parent of the other URL
     for base_part, other_part in zip(base_parts, other_parts):
         if base_part != other_part:
