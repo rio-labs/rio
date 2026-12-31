@@ -332,6 +332,15 @@ def test_url_relative_to_base_raises_for_different_host() -> None:
         rio.utils.url_relative_to_base(base, other)
 
 
+def test_url_relative_to_base_raises_for_shorter_path() -> None:
+    # Every segment of the shorter path matches the base, but it is a
+    # parent of the base rather than a child of it.
+    base = URL("http://example.com/admin/settings/")
+    other = URL("http://example.com/admin/")
+    with pytest.raises(ValueError, match="not a base URL"):
+        rio.utils.url_relative_to_base(base, other)
+
+
 def test_url_relative_to_base_raises_for_unrelated_path() -> None:
     base = URL("http://example.com/admin/")
     other = URL("http://example.com/other/page")
