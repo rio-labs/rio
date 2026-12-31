@@ -55,9 +55,13 @@ class FastapiWebsocketTransport(abstract_transport.AbstractTransport):
     async def close(self) -> None:
         self._closed_intentionally = True
 
+        # Close the websocket, unless the connection is already gone. That is
+        # common, since a client which reconnects has usually lost its previous
+        # connection. Depending on the uvicorn version and on which side ended
+        # the connection, closing it again can raise either of these errors.
         try:
             await self._websocket.close()
-        except RuntimeError:
-            pass  # Websocket already closed
+        except (RuntimeError, fastapi.WebSocketDisconnect):
+            pass
 
         self.closed_event.set()

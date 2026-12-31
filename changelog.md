@@ -8,6 +8,9 @@
   disconnects: they are now closed right away instead of whenever the response
   is garbage collected. On Windows this kept the file from being renamed or
   deleted.
+- Fix clients failing to reconnect to their session after losing the connection
+  when using uvicorn 0.53 or newer
+- Rio now requires uvicorn 0.36 or newer
 
 ## 0.12.5
 
