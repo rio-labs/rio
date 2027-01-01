@@ -340,6 +340,15 @@ export function changeUrl(url: string, replace: boolean): void {
 
     element.scrollTo({ top: 0, behavior: "smooth" });
 
+    // Also scroll all scroll containers placed by the user back to the top.
+    // Each scroll container's first child is the element that actually scrolls.
+    for (let container of document.querySelectorAll(".rio-scroll-container")) {
+        let scroller = container.firstElementChild;
+        if (scroller instanceof HTMLElement) {
+            scroller.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }
+
     // Change the URL
     if (replace) {
         window.history.replaceState(null, "", url);

@@ -142,6 +142,8 @@ self.session.navigate_to("/users/42", replace=True)    # replace history entry
 `navigate_to` also accepts a full external URL (handed to the browser). `Link` is preferable for
 normal navigation; use `navigate_to` after an action (login, save, delete) or from a guard.
 
+Navigating scrolls the page back to the top, including any `ScrollContainer`s in the layout.
+
 Useful session properties:
 
 - `session.active_page_url` — absolute `rio.URL` of the current page.
